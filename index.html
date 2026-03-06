@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html>
+<head>
+
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Smart Garden</title>
+
+<script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+
+<style>
+
+body{
+font-family:Arial;
+background:#1e1e1e;
+color:white;
+text-align:center;
+}
+
+.card{
+background:#2c2c2c;
+padding:20px;
+margin:15px;
+border-radius:10px;
+}
+
+button{
+padding:15px;
+font-size:18px;
+margin:10px;
+border:none;
+border-radius:8px;
+cursor:pointer;
+}
+
+.on{background:#4CAF50;color:white}
+.off{background:#f44336;color:white}
+
+input{
+padding:10px;
+font-size:18px;
+width:80px;
+}
+
+.status{
+font-size:20px;
+font-weight:bold;
+}
+
+.mqtt{
+font-size:14px;
+color:#aaa;
+}
+
+</style>
+</head>
+
+<body>
+
+<h1>🌱 Smart Garden</h1>
+
+<div class="mqtt">
+MQTT: <span id="mqtt">DISCONNECTED</span>
+</div>
+
+<div class="card">
+<h2>Trạng thái hệ thống</h2>
+<h1 id="status">--</h1>
+</div>
+
+<div class="card">
+<h2>Mode</h2>
+<h1 id="mode">--</h1>
+</div>
+
+<div class="card">
+<h2>WiFi</h2>
+<h1 id="wifi">--</h1>
+</div>
+
+<div class="card">
+<h2>Độ ẩm đất</h2>
+<h1 id="soil">-- %</h1>
+</div>
+
+<div class="card">
+<h2>Trạng thái bơm</h2>
+<h1 id="pump">OFF</h1>
+
+<button class="on" onclick="pumpOn()">BẬT</button>
+<button class="off" onclick="pumpOff()">TẮT</button>
+</div>
+
+<div class="card">
+<h2>Trời mưa</h2>
+<h1 id="rain">--</h1>
+</div>
+
+<div class="card">
+<h2>Pin</h2>
+<h1 id="battery">-- V</h1>
+</div>
+
+<div class="card">
+<h2>Ngưỡng độ ẩm</h2>
+
+<input id="soilSet" type="number">
+<button onclick="setSoil()">SET</button>
+
+</div>
+
+<div class="card">
+<h2>Thời gian tưới (giây)</h2>
+
+<input id="timeSet" type="number">
+<button onclick="setTime()">SET</button>
+
+</div>
+
+<script>
+
+/* MQTT CONNECT */
+
+const client = mqtt.connect('wss://broker.hivemq.com:8884/mqtt',{
+
+reconnectPeriod:3000,
+connectTimeout:4000
+
+})
+
+client.on('connect',function(){
+
+console.log("MQTT connected")
+
+document.getElementById("mqtt").innerHTML="CONNECTED"
+
+client.subscribe("garden/status")
+
+})
+
+client.on('reconnect',function(){
+
+document.getElementById("mqtt").innerHTML="RECONNECTING"
+
+})
+
+client.on('close',function(){
+
+document.getElementById("mqtt").innerHTML="DISCONNECTED"
+
+})
+
+/* RECEIVE DATA */
+
+client.on('message',function(topic,message){
+
+try{
+
+let data = JSON.parse(message.toString())
+
+document.getElementById("soil").innerHTML=data.soil+" %"
+
+document.getElementById("pump").innerHTML=data.pump?"ON":"OFF"
+
+document.getElementById("pump").style.color=data.pump?"#4CAF50":"#f44336"
+
+document.getElementById("battery").innerHTML=data.bat+" V"
+
+document.getElementById("rain").innerHTML=data.rain?"YES":"NO"
+
+document.getElementById("mode").innerHTML=data.mode
+
+document.getElementById("wifi").innerHTML=data.wifi?"OK":"MẤT"
+
+/* SYSTEM STATUS */
+
+let status="IDLE"
+
+if(data.rain)
+status="RAIN LOCK"
+
+else if(data.pump && data.mode=="AUTO")
+status="AUTO RUNNING"
+
+else if(data.pump && data.mode=="MANUAL")
+status="MANUAL RUNNING"
+
+document.getElementById("status").innerHTML=status
+
+}catch(e){
+
+console.log("JSON error")
+
+}
+
+})
+
+/* COMMAND */
+
+function pumpOn(){
+client.publish("garden/cmd","MANUAL_ON")
+}
+
+function pumpOff(){
+client.publish("garden/cmd","MANUAL_OFF")
+}
+
+function setSoil(){
+
+let v=document.getElementById("soilSet").value
+
+client.publish("garden/cmd","SET_SOIL:"+v)
+
+}
+
+function setTime(){
+
+let v=document.getElementById("timeSet").value
+
+client.publish("garden/cmd","SET_TIME:0:"+v)
+
+}
+
+</script>
+
+</body>
+</html>
